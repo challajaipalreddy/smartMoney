@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Database, Download, Save, ShieldCheck, Upload, UserPlus } from "lucide-react";
+import { Database, Download, Save, ShieldCheck, Trash2, Upload, UserPlus } from "lucide-react";
 import { apiFetch, downloadFile, formatDate, getToken } from "../api";
 import { useAuth } from "../context/AuthContext";
-import { AlertBanner, PageHeader, StatusBadge } from "../components/UI";
+import { AlertBanner, ConfirmDialog, PageHeader, StatusBadge } from "../components/UI";
 
 export default function SettingsPage() {
-  const { isAdmin, refreshSettings } = useAuth();
+  const { isAdmin, refreshSettings, refreshNotifications } = useAuth();
   const [tab, setTab] = useState("general");
   const [form, setForm] = useState(null);
   const [users, setUsers] = useState([]);
@@ -14,6 +14,8 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [saving, setSaving] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const load = async () => {
     try {
@@ -247,36 +249,79 @@ export default function SettingsPage() {
       )}
 
       {tab === "backup" && isAdmin && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 font-bold text-slate-900">
-              <Database className="w-5 h-5 text-emerald-600" /> Export Full Backup
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <Database className="w-5 h-5 text-emerald-600" /> Export Full Backup
+              </div>
+              <p className="text-sm text-slate-600">
+                Download a complete JSON snapshot of all borrowers, loans, installment schedules, payments, ledger entries, and settings.
+              </p>
+              <button
+                onClick={() => downloadFile("/api/backup/export", `smartmoney_backup_${new Date().toISOString().slice(0, 10)}.json`)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B162C] hover:bg-slate-800 text-white text-sm font-semibold"
+              >
+                <Download className="w-4 h-4" /> Download Backup (.json)
+              </button>
             </div>
-            <p className="text-sm text-slate-600">
-              Download a complete JSON snapshot of all borrowers, loans, installment schedules, payments, ledger entries, and settings.
-            </p>
-            <button
-              onClick={() => downloadFile("/api/backup/export", `smartmoney_backup_${new Date().toISOString().slice(0, 10)}.json`)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B162C] hover:bg-slate-800 text-white text-sm font-semibold"
-            >
-              <Download className="w-4 h-4" /> Download Backup (.json)
-            </button>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <Upload className="w-5 h-5 text-blue-600" /> Restore from Backup
+              </div>
+              <p className="text-sm text-slate-600">
+                Restore your portfolio from a previously exported SmartMoney JSON backup file. Current transactional records will be replaced.
+              </p>
+              <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-slate-800 cursor-pointer">
+                <Upload className="w-4 h-4" /> Select Backup File to Restore
+                <input type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
+              </label>
+            </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-3">
-            <div className="flex items-center gap-2 font-bold text-slate-900">
-              <Upload className="w-5 h-5 text-blue-600" /> Restore from Backup
+          <div className="bg-red-50/60 rounded-2xl border border-red-200 p-6 space-y-3">
+            <div className="flex items-center gap-2 font-bold text-red-900">
+              <Trash2 className="w-5 h-5 text-red-600" /> Clear All Data (Start Fresh)
             </div>
-            <p className="text-sm text-slate-600">
-              Restore your portfolio from a previously exported SmartMoney JSON backup file. Current transactional records will be replaced.
+            <p className="text-sm text-red-800">
+              Permanently delete all borrowers, loans, installments, payments, ledger entries, and notifications so you can start with an empty ledger. Your login account and settings will be kept.
             </p>
-            <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-sm font-semibold text-slate-800 cursor-pointer">
-              <Upload className="w-4 h-4" /> Select Backup File to Restore
-              <input type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
-            </label>
+            <button
+              type="button"
+              onClick={() => setResetOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold"
+            >
+              <Trash2 className="w-4 h-4" /> Delete All Borrowers &amp; Loans
+            </button>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        danger
+        loading={resetting}
+        title="Clear All SmartMoney Data?"
+        message="This will permanently delete ALL borrowers, loans, payments, ledger history, and notifications. Download a JSON backup first if you want a copy. Your login account will remain active."
+        confirmText="Yes, Delete All Data"
+        onConfirm={async () => {
+          setResetting(true);
+          setError("");
+          try {
+            await apiFetch("/api/backup/reset-all", { method: "POST" });
+            setResetOpen(false);
+            setSuccess("All borrowers, loans, payments, and ledger entries have been deleted. You are starting fresh.");
+            refreshNotifications();
+            load();
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setResetting(false);
+          }
+        }}
+      />
 
       {tab === "audit" && isAdmin && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">

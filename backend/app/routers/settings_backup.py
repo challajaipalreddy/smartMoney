@@ -234,3 +234,19 @@ async def restore_full_backup(
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=f"Backup restore failed: {exc}")
+
+
+@router.post("/backup/reset-all")
+def reset_all_data(current_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    db.query(Notification).delete()
+    db.query(LedgerEntry).delete()
+    db.query(Payment).delete()
+    db.query(Installment).delete()
+    db.query(Loan).delete()
+    db.query(Borrower).delete()
+    db.query(AuditLog).delete()
+    db.flush()
+    log_audit(db, current_user, "RESET_ALL_DATA", "system", "all", "Cleared all borrowers, loans, payments, and ledger records")
+    db.commit()
+    return {"message": "All borrowers, loans, payments, and ledger entries have been cleared."}
+

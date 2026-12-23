@@ -6,7 +6,7 @@ import pytest
 from app.database import Base, SessionLocal, engine
 from app.finance import generate_repayment_schedule
 from app.main import app
-from app.seed import seed_initial_data
+from app.seed import seed_demo_portfolio
 
 
 @pytest.fixture(scope="module")
@@ -15,7 +15,7 @@ def client():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        seed_initial_data(db)
+        seed_demo_portfolio(db)
     finally:
         db.close()
     with TestClient(app) as c:
@@ -314,4 +314,10 @@ def test_interest_only_extend_and_weekly_auto_calc(client: TestClient):
     detail2 = client.get(f"/api/loans/{loan['id']}", headers=admin_hdr).json()
     assert detail2["remaining_principal"] == 5000.0
     assert detail2["current_period_interest"] == 750.0
+
+    # Reset all data works cleanly and clears borrowers/loans while keeping jaireddy
+    reset_res = client.post("/api/backup/reset-all", headers=admin_hdr)
+    assert reset_res.status_code == 200
+    assert client.get("/api/borrowers", headers=admin_hdr).json() == []
+    assert client.get("/api/loans", headers=admin_hdr).json() == []
 

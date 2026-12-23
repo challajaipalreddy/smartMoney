@@ -24,8 +24,14 @@ def seed_initial_data(db: Session) -> None:
         is_active=True,
     )
     db.add(admin)
-    db.flush()
+    db.commit()
 
+
+def seed_demo_portfolio(db: Session) -> None:
+    seed_initial_data(db)
+    if db.query(Borrower).count() > 0:
+        return
+    admin = db.query(User).filter(User.role == "admin").first()
     today = date.today()
 
     borrower_specs = [
