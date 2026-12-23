@@ -30,6 +30,7 @@ export default function CollectPaymentPage() {
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     apiFetch("/api/borrowers")
@@ -76,7 +77,7 @@ export default function CollectPaymentPage() {
         }
       })
       .catch((e) => setError(e.message));
-  }, [form.loan_id]);
+  }, [form.loan_id, refreshKey]);
 
   const applyPayInterestAndExtend = (detail) => {
     const intDue = detail.current_period_interest ?? detail.installment_amount;
@@ -206,6 +207,7 @@ export default function CollectPaymentPage() {
                   onClick={() => {
                     setReceipt(null);
                     setForm((prev) => ({ ...prev, transaction_ref: "", remarks: "" }));
+                    setRefreshKey((k) => k + 1);
                   }}
                   className="px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-sm font-semibold"
                 >

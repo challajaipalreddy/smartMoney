@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..exports import generate_table_pdf
-from ..finance import ZERO, add_months_with_due_day, generate_repayment_schedule, period_rate_decimal, q2
+from ..finance import ZERO, add_months_with_due_day, generate_repayment_schedule, period_rate_decimal, q2, step_due_date
 from ..helpers import create_loan_with_schedule, log_audit, record_payment_transaction
 from ..models import AppSettings, Borrower, Loan, User
 from ..schemas import EarlyClosureRequest, LoanCreate, LoanRenewRequest, SchedulePreviewRequest
@@ -185,6 +185,45 @@ def create_loan(
         parent_loan_id=payload.parent_loan_id,
         created_by_user=current_user,
     )
+
+    if payload.past_periods_paid > 0:
+        r = period_rate_decimal(
+            Decimal(loan.interest_rate_monthly),
+            loan.repayment_frequency,
+            loan.custom_interval_days,
+        )
+        period_int = q2(Decimal(loan.principal_amount) * r)
+        for idx in range(payload.past_periods_paid):
+            if loan.status == "closed":
+                break
+            p_dt = step_due_date(first_dt, idx, loan.repayment_frequency, due_day, loan.custom_interval_days)
+            if loan.interest_method == "interest_only":
+                p_amt = ZERO
+                i_amt = period_int
+                tot_amt = period_int
+            else:
+                insts = sorted(loan.installments, key=lambda x: x.installment_number)
+                if idx >= len(insts):
+                    break
+                inst = insts[idx]
+                p_amt = Decimal(inst.principal_due)
+                i_amt = Decimal(inst.interest_due)
+                tot_amt = Decimal(inst.total_due)
+                p_dt = inst.due_date
+            record_payment_transaction(
+                db,
+                loan=loan,
+                borrower=borrower,
+                payment_date=p_dt,
+                amount_received=tot_amt,
+                payment_method=payload.past_payment_method if payload.past_payment_method in ("Cash", "UPI", "Bank Transfer", "Other") else "Cash",
+                principal_portion=p_amt,
+                interest_portion=i_amt,
+                late_fee=ZERO,
+                remarks=f"Prior period #{idx + 1} paid (old loan entry)",
+                recorded_by_user=current_user,
+            )
+
     db.commit()
     db.refresh(loan)
     return _serialize_loan_summary(loan)

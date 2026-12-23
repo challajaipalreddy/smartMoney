@@ -94,6 +94,8 @@ class LoanCreate(SchedulePreviewRequest):
     notes: Optional[str] = None
     disclosure_text: Optional[str] = None
     parent_loan_id: Optional[int] = None
+    past_periods_paid: int = Field(default=0, ge=0, le=120)
+    past_payment_method: str = Field(default="Cash")
 
 
 class EarlyClosureRequest(BaseModel):

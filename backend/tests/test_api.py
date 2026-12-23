@@ -321,3 +321,32 @@ def test_interest_only_extend_and_weekly_auto_calc(client: TestClient):
     assert client.get("/api/borrowers", headers=admin_hdr).json() == []
     assert client.get("/api/loans", headers=admin_hdr).json() == []
 
+    # Old loan entry with past_periods_paid=2
+    b_old = client.post(
+        "/api/borrowers",
+        headers=admin_hdr,
+        json={"full_name": "Old Borrower", "mobile": "9000011111"},
+    ).json()
+    old_issue = date.today() - timedelta(days=90)
+    old_first = date.today() - timedelta(days=60)
+    old_loan = client.post(
+        "/api/loans",
+        headers=admin_hdr,
+        json={
+            "borrower_id": b_old["id"],
+            "principal_amount": 10000,
+            "interest_rate_monthly": 15,
+            "duration_count": 1,
+            "interest_method": "interest_only",
+            "repayment_frequency": "monthly",
+            "issue_date": old_issue.isoformat(),
+            "first_repayment_date": old_first.isoformat(),
+            "payment_due_day": old_first.day,
+            "past_periods_paid": 2,
+            "past_payment_method": "Cash",
+        },
+    ).json()
+    assert old_loan["interest_collected"] == 3000.0
+    assert old_loan["remaining_principal"] == 10000.0
+    assert old_loan["status"] in ("active", "overdue")
+

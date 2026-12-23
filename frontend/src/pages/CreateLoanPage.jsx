@@ -20,6 +20,25 @@ export default function CreateLoanPage() {
   nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
   const nextMonthStr = nextMonthDate.toISOString().slice(0, 10);
 
+  const computeNextFromIssue = (issueStr, freq) => {
+    if (!issueStr) return nextMonthStr;
+    const parts = issueStr.split("-").map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (freq === "weekly") {
+      d.setDate(d.getDate() + 7);
+    } else {
+      const targetDay = parts[2];
+      d.setMonth(d.getMonth() + 1);
+      if (d.getDate() !== targetDay) {
+        d.setDate(0);
+      }
+    }
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
   const [borrowers, setBorrowers] = useState([]);
   const [form, setForm] = useState({
     borrower_id: searchParams.get("borrowerId") || "",
@@ -33,6 +52,8 @@ export default function CreateLoanPage() {
     first_repayment_date: nextMonthStr,
     payment_due_day: String(nextMonthDate.getDate()),
     custom_installment_amount: "",
+    past_periods_paid: "0",
+    past_payment_method: "Cash",
     notes: "",
   });
 
@@ -75,11 +96,22 @@ export default function CreateLoanPage() {
   };
 
   const handleFrequencyChange = (freq) => {
-    const nextDue = freq === "weekly" ? addDaysStr(7) : nextMonthStr;
+    const nextDue = computeNextFromIssue(form.issue_date, freq);
     const dueDay = Number(nextDue.split("-")[2]);
     setForm((prev) => ({
       ...prev,
       repayment_frequency: freq,
+      first_repayment_date: nextDue,
+      payment_due_day: String(dueDay),
+    }));
+  };
+
+  const handleIssueDateChange = (newIssueDate) => {
+    const nextDue = computeNextFromIssue(newIssueDate, form.repayment_frequency);
+    const dueDay = nextDue ? Number(nextDue.split("-")[2]) : 1;
+    setForm((prev) => ({
+      ...prev,
+      issue_date: newIssueDate,
       first_repayment_date: nextDue,
       payment_due_day: String(dueDay),
     }));
@@ -153,6 +185,8 @@ export default function CreateLoanPage() {
           payment_due_day: Number(form.payment_due_day),
           custom_installment_amount: form.custom_installment_amount ? Number(form.custom_installment_amount) : null,
           processing_fee: 0,
+          past_periods_paid: Number(form.past_periods_paid || 0),
+          past_payment_method: form.past_payment_method || "Cash",
           notes: form.notes || null,
         }),
       });
@@ -352,17 +386,17 @@ export default function CreateLoanPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Given Date *</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Given Date (Old or Today) *</label>
               <input
                 type="date"
                 required
                 value={form.issue_date}
-                onChange={(e) => setForm({ ...form, issue_date: e.target.value })}
+                onChange={(e) => handleIssueDateChange(e.target.value)}
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">Next Due Date *</label>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">1st / Next Due Date *</label>
               <input
                 type="date"
                 required
@@ -375,6 +409,42 @@ export default function CreateLoanPage() {
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
               />
             </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+            <div className="text-xs font-bold text-amber-900">
+              Adding an Old Loan? (Optional — Already Paid Before Today)
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold uppercase text-amber-900/80 mb-1">
+                  Past {form.repayment_frequency === "weekly" ? "Weeks" : "Months"} Paid
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="120"
+                  value={form.past_periods_paid}
+                  onChange={(e) => setForm({ ...form, past_periods_paid: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm font-semibold tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase text-amber-900/80 mb-1">Past Payment Mode</label>
+                <select
+                  value={form.past_payment_method}
+                  onChange={(e) => setForm({ ...form, past_payment_method: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+            </div>
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+              Leave <strong>0</strong> for a new loan (or if you set &quot;1st / Next Due Date&quot; directly to the upcoming unpaid date). Enter <strong>1, 2, 3...</strong> to automatically log past interest collected and move the next due date forward.
+            </p>
           </div>
 
           <div>
